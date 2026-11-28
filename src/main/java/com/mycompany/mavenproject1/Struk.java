@@ -15,6 +15,48 @@ import java.util.List;
 
 public class Struk {
 
+    private static final String TOKEN_CAP_LUNAS = "\u0007CAP_LUNAS";
+
+    /** Pratinjau struk yang dapat menggambar cap semi-transparan di atas ringkasan pembayaran. */
+    public static class PreviewArea extends JTextArea {
+        private boolean tampilkanCap;
+        private int barisTotal = -1;
+
+        public PreviewArea() {
+            setEditable(false);
+            setLineWrap(false);
+            setOpaque(true);
+            setBackground(Color.WHITE);
+        }
+
+        public void setIsiStruk(String isi) {
+            tampilkanCap = isi != null && isi.contains(TOKEN_CAP_LUNAS);
+            String bersih = isi == null ? "" : isi.replace(TOKEN_CAP_LUNAS + "\n", "").replace(TOKEN_CAP_LUNAS, "");
+            setText(bersih);
+            String[] baris = bersih.split("\n", -1);
+            barisTotal = -1;
+            for (int i = 0; i < baris.length; i++) {
+                if (baris[i].startsWith("TOTAL")) { barisTotal = i; break; }
+            }
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            if (!tampilkanCap || barisTotal < 0) return;
+            Graphics2D g2 = (Graphics2D) g.create();
+            try {
+                Font font = getFont();
+                int tinggiBaris = g2.getFontMetrics(font).getHeight();
+                float tengahY = getInsets().top + tinggiBaris * (barisTotal + 1.5f);
+                gambarCapLunas(g2, getWidth() * 0.54f, tengahY, font.getSize2D() * 1.05f, Color.BLACK);
+            } finally {
+                g2.dispose();
+            }
+        }
+    }
+
     // =====================================================
     //  ISI STRUK (teks)
     // =====================================================
@@ -34,13 +76,14 @@ public class Struk {
             try (ResultSet rs = ps.executeQuery()) {
                 List<ItemStruk> items = new ArrayList<>();
                 String kode = "", waktu = "", metode = "-";
-                boolean batal = false, awal = true;
+                boolean batal = false, lunas = false, awal = true;
                 double total = 0, bayar = 0, kembali = 0;
                 while (rs.next()) {
                     if (awal) {
                         kode = rs.getString("kode_transaksi");
                         waktu = rs.getTimestamp("tanggal").toString().substring(0, 16);
                         batal = "batal".equals(rs.getString("status"));
+                        lunas = "selesai".equalsIgnoreCase(rs.getString("status"));
                         total = rs.getDouble("total_harga");
                         bayar = rs.getDouble("jumlah_bayar");
                         kembali = rs.getDouble("kembalian");
@@ -58,7 +101,7 @@ public class Struk {
                         Pengaturan.get("namaToko", "CHIKA CHIKU"),
                         Pengaturan.get("alamat", ""),
                         Pengaturan.get("footer", "Terima kasih!"),
-                        kode, waktu, batal, items, total, bayar, kembali, metode);
+                        kode, waktu, batal, lunas, items, total, bayar, kembali, metode);
             }
         }
     }
@@ -72,7 +115,7 @@ public class Struk {
         java.time.LocalDateTime sekarang = java.time.LocalDateTime.now();
         String kode = "TRX-" + sekarang.format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd")) + "-001";
         String waktu = sekarang.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
-        return render(lebar, namaToko, alamat, footer, kode, waktu, false, items, 54000, 60000, 6000, "CASH");
+        return render(lebar, namaToko, alamat, footer, kode, waktu, false, true, items, 54000, 60000, 6000, "CASH");
     }
 
     /** Satu baris pesanan di struk. */
@@ -92,7 +135,7 @@ public class Struk {
 
     /** Menyusun teks struk. Dipakai oleh struk asli dan oleh pratinjau, supaya bentuknya selalu sama. */
     static String render(int L, String namaToko, String alamat, String footer,
-                         String kode, String waktu, boolean batal, List<ItemStruk> items,
+                         String kode, String waktu, boolean batal, boolean lunas, List<ItemStruk> items,
                          double total, double bayar, double kembali, String metode) {
         String garis = "-".repeat(L);
         StringBuilder sb = new StringBuilder();
@@ -115,6 +158,7 @@ public class Struk {
         sb.append(baris("TOTAL", Tema.num(total), L)).append("\n");
         sb.append(baris("Bayar (" + metode + ")", Tema.num(bayar), L)).append("\n");
         sb.append(baris("Kembali", Tema.num(kembali), L)).append("\n");
+        if (lunas && !batal) sb.append(TOKEN_CAP_LUNAS).append("\n");
         sb.append(garis).append("\n");
         tambah(sb, tengah(footer, L), L);
         return sb.toString();
@@ -133,9 +177,9 @@ public class Struk {
             JOptionPane.showMessageDialog(parent, "Gagal membuat struk: " + e.getMessage());
             return;
         }
-        JTextArea area = new JTextArea(isi);
+        PreviewArea area = new PreviewArea();
+        area.setIsiStruk(isi);
         area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
-        area.setEditable(false);
         area.setMargin(new Insets(10, 10, 10, 10));
 
         JDialog d = new JDialog(SwingUtilities.getWindowAncestor(parent), "Struk", Dialog.ModalityType.APPLICATION_MODAL);
@@ -170,8 +214,10 @@ public class Struk {
      */
     public static void cetak(Component parent, String isi, boolean selaluTanya) {
         int L = Pengaturan.lebar();
+        boolean tampilkanCap = isi != null && isi.contains(TOKEN_CAP_LUNAS);
+        String isiBersih = isi == null ? "" : isi.replace(TOKEN_CAP_LUNAS + "\n", "").replace(TOKEN_CAP_LUNAS, "");
         List<String> baris = new ArrayList<>();
-        for (String b : isi.split("\n", -1)) baris.addAll(bungkus(b, L));
+        for (String b : isiBersih.split("\n", -1)) baris.addAll(bungkus(b, L));
 
         PrinterJob job = PrinterJob.getPrinterJob();
         PrintService pilihan = cariPrinter(Pengaturan.get("printer", ""));
@@ -190,7 +236,7 @@ public class Struk {
             pf.setPaper(paper);
             pf.setOrientation(PageFormat.PORTRAIT);
 
-            job.setPrintable(new StrukPrintable(baris, L), pf);
+            job.setPrintable(new StrukPrintable(baris, L, tampilkanCap), pf);
             if (selaluTanya || pilihan == null) {
                 if (!job.printDialog()) return;
             }
@@ -204,10 +250,12 @@ public class Struk {
     static class StrukPrintable implements Printable {
         final List<String> baris;
         final int lebarKarakter;
+        final boolean tampilkanCap;
 
-        StrukPrintable(List<String> baris, int lebarKarakter) {
+        StrukPrintable(List<String> baris, int lebarKarakter, boolean tampilkanCap) {
             this.baris = baris;
             this.lebarKarakter = lebarKarakter;
+            this.tampilkanCap = tampilkanCap;
         }
 
         @Override
@@ -239,7 +287,42 @@ public class Struk {
                 g2.drawString(baris.get(i), 0, y);
                 y += tinggiBaris;
             }
+            if (tampilkanCap) {
+                for (int i = mulai; i < Math.min(baris.size(), mulai + perHalaman); i++) {
+                    if (baris.get(i).startsWith("TOTAL")) {
+                        float tengahY = tinggiBaris * (i - mulai + 1.5f);
+                        gambarCapLunas(g2, (float) (lebar * 0.54), tengahY, ukuran * 1.05f, Color.BLACK);
+                        break;
+                    }
+                }
+            }
             return PAGE_EXISTS;
+        }
+    }
+
+    /** Menggambar stempel miring; merah transparan di layar dan hitam pada struk cetak. */
+    private static void gambarCapLunas(Graphics2D g, float tengahX, float tengahY, float ukuranFont, Color warna) {
+        Graphics2D cap = (Graphics2D) g.create();
+        try {
+            cap.setComposite(AlphaComposite.SrcOver.derive(0.48f));
+            Font font = new Font(Font.SANS_SERIF, Font.BOLD, Math.max(8, Math.round(ukuranFont)));
+            cap.setFont(font);
+            FontMetrics fm = cap.getFontMetrics();
+            int paddingX = Math.max(8, fm.getHeight() / 2);
+            int paddingY = Math.max(4, fm.getHeight() / 5);
+            int lebarCap = fm.stringWidth("LUNAS") + paddingX * 2;
+            int tinggiCap = fm.getHeight() + paddingY * 2;
+            cap.rotate(Math.toRadians(-12), tengahX, tengahY);
+            cap.setColor(warna);
+            float tebal = Math.max(0.9f, ukuranFont / 10f);
+            cap.setStroke(new BasicStroke(tebal, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER,
+                    10f, new float[]{tebal * 3f, tebal * 2f}, 0f));
+            cap.drawRoundRect(Math.round(tengahX - lebarCap / 2f), Math.round(tengahY - tinggiCap / 2f),
+                    lebarCap, tinggiCap, 6, 6);
+            cap.drawString("LUNAS", tengahX - fm.stringWidth("LUNAS") / 2f,
+                    tengahY + (fm.getAscent() - fm.getDescent()) / 2f);
+        } finally {
+            cap.dispose();
         }
     }
 

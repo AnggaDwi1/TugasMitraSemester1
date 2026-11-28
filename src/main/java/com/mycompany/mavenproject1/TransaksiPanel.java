@@ -61,7 +61,7 @@ public class TransaksiPanel extends JPanel {
     }
 
     static class Item {
-        int idMenu; String nama; int idRasa; String rasa; double harga; int qty; String catatan;
+        int idMenu; String nama; int idRasa; String rasa; double harga; int qty; int isiPerPorsi; boolean stokTahuWalik; String catatan;
         double subtotal() { return harga * qty; }
     }
 
@@ -366,18 +366,23 @@ public class TransaksiPanel extends JPanel {
     // ---------- kartu menu ----------
     void muatMenu() {
         gridMenu.removeAll();
-        StringBuilder sql = new StringBuilder("SELECT id_menu, nama_menu, harga, gambar, stok FROM menu WHERE status='tersedia' AND dihapus=0");
+        StringBuilder sql = new StringBuilder("SELECT m.id_menu, m.nama_menu, m.harga, m.gambar, "
+                + "CASE WHEN m.jenis_stok='TAHU_WALIK' THEN FLOOR(COALESCE(s.jumlah_biji,0)/m.isi_per_porsi) ELSE m.stok END, "
+                + "m.isi_per_porsi, m.jenis_stok "
+                + "FROM menu m LEFT JOIN stok_tahu_walik s ON s.id=1 "
+                + "WHERE m.status='tersedia' AND m.dihapus=0");
         if (idKategoriAktif > 0) sql.append(" AND id_kategori=?");
         String cari = txtCari.getText().trim().toLowerCase();
         if (!cari.isEmpty()) sql.append(" AND LOWER(nama_menu) LIKE ?");
-        sql.append(" ORDER BY id_menu");
+        sql.append(" ORDER BY m.id_menu");
 
         try (Connection c = Koneksi.get(); PreparedStatement ps = c.prepareStatement(sql.toString())) {
             int i = 1;
             if (idKategoriAktif > 0) ps.setInt(i++, idKategoriAktif);
             if (!cari.isEmpty()) ps.setString(i++, "%" + cari + "%");
             try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) gridMenu.add(kartuMenu(rs.getInt(1), rs.getString(2), rs.getDouble(3), rs.getBytes(4), rs.getInt(5)));
+                while (rs.next()) gridMenu.add(kartuMenu(rs.getInt(1), rs.getString(2), rs.getDouble(3), rs.getBytes(4),
+                        rs.getInt(5), rs.getInt(6), "TAHU_WALIK".equalsIgnoreCase(rs.getString(7))));
             }
         } catch (SQLException e) {
             Db.error(e);
@@ -391,7 +396,7 @@ public class TransaksiPanel extends JPanel {
         gridMenu.repaint();
     }
 
-    Tema.Kartu kartuMenu(int id, String nama, double harga, byte[] gambar, int stok) {
+    Tema.Kartu kartuMenu(int id, String nama, double harga, byte[] gambar, int stok, int isiPerPorsi, boolean stokTahuWalik) {
         Tema.Kartu k = new Tema.Kartu();
         k.setLayout(new BorderLayout(0, 8));
         k.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
@@ -403,7 +408,9 @@ public class TransaksiPanel extends JPanel {
         h.setForeground(Tema.COKELAT);
 
         // Label stok
-        JLabel lblStok = new JLabel("Stok: " + stok);
+        JLabel lblStok = new JLabel(stokTahuWalik
+                ? "Stok: " + stok + " porsi (" + isiPerPorsi + " biji/porsi)"
+                : "Stok: " + stok + " porsi");
         lblStok.setFont(new Font("SansSerif", Font.PLAIN, 11));
         lblStok.setForeground(stok <= 10 ? Tema.MERAH : stok <= 30 ? Tema.ORANYE : Tema.ABU);
 
@@ -419,26 +426,38 @@ public class TransaksiPanel extends JPanel {
             b.setEnabled(false);
         } else {
             b = Tema.tombol("+ Tambah", Tema.KUNING);
-            b.addActionListener(e -> dialogTambah(id, nama, harga, stok));
+            b.addActionListener(e -> dialogTambah(id, nama, harga, stok, isiPerPorsi, stokTahuWalik));
         }
 
         k.add(new Foto(nama, gambar), BorderLayout.NORTH);
         k.add(info, BorderLayout.CENTER);
         k.add(b, BorderLayout.SOUTH);
         k.addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override public void mouseClicked(java.awt.event.MouseEvent e) { if (stok > 0) dialogTambah(id, nama, harga, stok); }
+            @Override public void mouseClicked(java.awt.event.MouseEvent e) { if (stok > 0) dialogTambah(id, nama, harga, stok, isiPerPorsi, stokTahuWalik); }
         });
         return k;
     }
 
     /** Dialog tambah pesanan: pilih rasa (chip), jumlah (stepper), dan catatan. */
-    void dialogTambah(int idMenu, String nama, double harga, int stok) {
-        // hitung qty menu ini yang sudah ada di keranjang
-        int sudahDiKeranjang = 0;
-        for (Item it : keranjang) {
-            if (it.idMenu == idMenu) sudahDiKeranjang += it.qty;
+    void dialogTambah(int idMenu, String nama, double harga, int stok, int isiPerPorsi, boolean stokTahuWalik) {
+        final int sisaStok;
+        if (stokTahuWalik) {
+            int stokBiji = 0;
+            try (Connection c = Koneksi.get(); Statement s = c.createStatement();
+                 ResultSet rs = s.executeQuery("SELECT jumlah_biji FROM stok_tahu_walik WHERE id=1")) {
+                if (rs.next()) stokBiji = rs.getInt(1);
+            } catch (SQLException e) {
+                Db.error(e);
+                return;
+            }
+            int sudahDipesanBiji = 0;
+            for (Item it : keranjang) if (it.stokTahuWalik) sudahDipesanBiji += it.qty * it.isiPerPorsi;
+            sisaStok = Math.min(stok, Math.max(0, stokBiji - sudahDipesanBiji) / isiPerPorsi);
+        } else {
+            int sudahDiKeranjang = 0;
+            for (Item it : keranjang) if (!it.stokTahuWalik && it.idMenu == idMenu) sudahDiKeranjang += it.qty;
+            sisaStok = Math.max(0, stok - sudahDiKeranjang);
         }
-        final int sisaStok = stok - sudahDiKeranjang;
         if (sisaStok <= 0) {
             JOptionPane.showMessageDialog(this, "Stok " + nama + " sudah habis di keranjang.");
             return;
@@ -478,7 +497,9 @@ public class TransaksiPanel extends JPanel {
         JLabel lblHarga = new JLabel(Tema.rp(harga));
         lblHarga.setFont(new Font("SansSerif", Font.BOLD, 15));
         lblHarga.setForeground(Tema.COKELAT);
-        JLabel lblSisa = new JLabel("Tersedia " + sisaStok + " porsi");
+        JLabel lblSisa = new JLabel(stokTahuWalik
+                ? "Tersedia " + sisaStok + " porsi (" + isiPerPorsi + " biji/porsi)"
+                : "Tersedia " + sisaStok + " porsi");
         lblSisa.setFont(new Font("SansSerif", Font.PLAIN, 12));
         lblSisa.setForeground(Tema.ABU);
 
@@ -624,6 +645,8 @@ public class TransaksiPanel extends JPanel {
         it.rasa = rasa.id == 0 ? "-" : rasa.nama;
         it.harga = harga;
         it.qty = jumlah;
+        it.isiPerPorsi = isiPerPorsi;
+        it.stokTahuWalik = stokTahuWalik;
         it.catatan = cat;
         keranjang.add(it);
         refreshKeranjang();
@@ -814,33 +837,48 @@ public class TransaksiPanel extends JPanel {
 
                 // 3. detail (subtotal dihitung otomatis oleh MySQL, jadi tidak diisi)
                 try (PreparedStatement ps = c.prepareStatement(
-                        "INSERT INTO transaksi_detail (id_transaksi, id_menu, id_rasa, jumlah, harga_satuan, catatan) "
-                      + "VALUES (?,?,?,?,?,?)")) {
+                        "INSERT INTO transaksi_detail (id_transaksi, id_menu, id_rasa, jumlah, jumlah_biji, harga_satuan, catatan) "
+                      + "VALUES (?,?,?,?,?,?,?)")) {
                     for (Item it : keranjang) {
                         ps.setInt(1, idTrx);
                         ps.setInt(2, it.idMenu);
                         if (it.idRasa == 0) ps.setNull(3, Types.INTEGER); else ps.setInt(3, it.idRasa);
                         ps.setInt(4, it.qty);
-                        ps.setDouble(5, it.harga);
-                        ps.setString(6, it.catatan.isEmpty() ? null : it.catatan);
+                        ps.setInt(5, it.stokTahuWalik ? it.qty * it.isiPerPorsi : 0);
+                        ps.setDouble(6, it.harga);
+                        ps.setString(7, it.catatan.isEmpty() ? null : it.catatan);
                         ps.addBatch();
                     }
                     ps.executeBatch();
                 }
 
-                // 3b. kurangi stok menu
-                try (PreparedStatement ps = c.prepareStatement(
-                        "UPDATE menu SET stok = stok - ? WHERE id_menu = ? AND stok >= ?")) {
+                // 3b. kurangi stok tahu walik bersama dalam biji dan stok menu lain per porsi.
+                int totalBiji = 0;
+                try (PreparedStatement biji = c.prepareStatement(
+                            "UPDATE stok_tahu_walik SET jumlah_biji=jumlah_biji-? WHERE id=1 AND jumlah_biji>=?");
+                     PreparedStatement porsi = c.prepareStatement(
+                            "UPDATE menu SET stok=stok-? WHERE id_menu=? AND jenis_stok='PORSI' AND stok>=?")) {
                     for (Item it : keranjang) {
-                        ps.setInt(1, it.qty);
-                        ps.setInt(2, it.idMenu);
-                        ps.setInt(3, it.qty);
-                        ps.addBatch();
+                        if (it.stokTahuWalik) {
+                            totalBiji += it.qty * it.isiPerPorsi;
+                        } else {
+                            porsi.setInt(1, it.qty);
+                            porsi.setInt(2, it.idMenu);
+                            porsi.setInt(3, it.qty);
+                            porsi.addBatch();
+                        }
                     }
-                    int[] hasilStok = ps.executeBatch();
-                    for (int hasil : hasilStok) {
+                    if (totalBiji > 0) {
+                        biji.setInt(1, totalBiji);
+                        biji.setInt(2, totalBiji);
+                        if (biji.executeUpdate() != 1) {
+                            throw new SQLException("Stok tahu walik berubah atau tidak cukup. Muat ulang menu lalu coba lagi.");
+                        }
+                    }
+                    int[] hasilPorsi = porsi.executeBatch();
+                    for (int hasil : hasilPorsi) {
                         if (hasil == 0 || hasil == Statement.EXECUTE_FAILED) {
-                            throw new SQLException("Stok berubah atau tidak cukup. Muat ulang menu lalu coba lagi.");
+                            throw new SQLException("Stok menu berubah atau tidak cukup. Muat ulang menu lalu coba lagi.");
                         }
                     }
                 }
@@ -971,7 +1009,8 @@ public class TransaksiPanel extends JPanel {
               + "CAST(t.total_harga AS UNSIGNED), COALESCE(p.metode,'-'), t.status "
               + "FROM transaksi t LEFT JOIN pembayaran p ON p.id_transaksi=t.id_transaksi "
               + "ORDER BY t.id_transaksi DESC LIMIT 200",
-                new String[]{"ID", "Kode", "Waktu", "Total", "Metode", "Status"}));
+                new String[]{"No", "Kode", "Waktu", "Total", "Metode", "Status"}));
+        Tema.kolomNomorUrut(tblRiwayat, 0);
     }
 
     int idRiwayatTerpilih() {
@@ -1001,8 +1040,16 @@ public class TransaksiPanel extends JPanel {
                 }
                 if (berubah > 0) { // kembalikan stok hanya jika transaksi baru saja dibatalkan
                     try (PreparedStatement ps = c.prepareStatement(
-                            "UPDATE menu m JOIN transaksi_detail d ON d.id_menu=m.id_menu "
-                          + "SET m.stok = m.stok + d.jumlah WHERE d.id_transaksi=?")) {
+                            "UPDATE stok_tahu_walik SET jumlah_biji=jumlah_biji+("
+                          + "SELECT COALESCE(SUM(d.jumlah_biji),0) FROM transaksi_detail d "
+                          + "JOIN menu m ON m.id_menu=d.id_menu WHERE d.id_transaksi=?) WHERE id=1")) {
+                        ps.setInt(1, id);
+                        ps.executeUpdate();
+                    }
+                    try (PreparedStatement ps = c.prepareStatement(
+                            "UPDATE menu m JOIN (SELECT id_menu, SUM(jumlah) jumlah FROM transaksi_detail "
+                          + "WHERE id_transaksi=? AND jumlah_biji=0 GROUP BY id_menu) d ON d.id_menu=m.id_menu "
+                          + "SET m.stok=m.stok+d.jumlah")) {
                         ps.setInt(1, id);
                         ps.executeUpdate();
                     }

@@ -21,7 +21,7 @@ import java.util.Set;
 
 /**
  * Halaman Menu: HANYA tampilan katalog (kartu bergambar, cari, filter kategori).
- * Tambah/ubah/hapus menu, ganti gambar, dan tambah stok ada di Setting > Kelola Menu.
+ * Tambah/ubah/hapus menu dan stok tahu walik ada di Setting > Kelola Menu.
  */
 public class MenuPanel extends JPanel {
 
@@ -57,7 +57,7 @@ public class MenuPanel extends JPanel {
         setBorder(BorderFactory.createEmptyBorder(16, 20, 16, 20));
 
         // ----- header: judul + ringkasan -----
-        JLabel hint = new JLabel("Untuk menambah, mengubah, atau mengisi stok menu, buka Setting › Kelola Menu");
+        JLabel hint = new JLabel("Stok tahu walik dihitung dari biji; stok menu lain dihitung per porsi.");
         hint.setForeground(Tema.ABU);
         hint.setFont(new Font("SansSerif", Font.PLAIN, 12));
         JPanel judul = new JPanel(new GridLayout(0, 1, 0, 2));
@@ -128,8 +128,10 @@ public class MenuPanel extends JPanel {
             @Override protected List<Item> doInBackground() throws Exception {
                 List<Item> hasil = new ArrayList<>();
                 String sql = "SELECT m.id_menu, m.nama_menu, COALESCE(k.nama_kategori,'Lainnya'), m.harga, "
-                        + "m.status, COALESCE(m.deskripsi,''), m.stok, m.gambar "
+                        + "m.status, COALESCE(m.deskripsi,''), "
+                        + "CASE WHEN m.jenis_stok='TAHU_WALIK' THEN FLOOR(COALESCE(s.jumlah_biji,0)/m.isi_per_porsi) ELSE m.stok END, m.gambar "
                         + "FROM menu m LEFT JOIN kategori_menu k ON k.id_kategori=m.id_kategori "
+                        + "LEFT JOIN stok_tahu_walik s ON s.id=1 "
                         + "WHERE m.dihapus=0 "
                         + "ORDER BY k.nama_kategori, m.nama_menu";
                 try (Connection c = Koneksi.get();
@@ -288,7 +290,7 @@ public class MenuPanel extends JPanel {
                 : it.menipis() ? new Lencana("Menipis", Tema.ORANYE)
                 : new Lencana("Tersedia", Tema.HIJAU);
 
-        JLabel stok = new JLabel("Stok: " + Math.max(0, it.stok));
+        JLabel stok = new JLabel("Tersedia: " + Math.max(0, it.stok) + " porsi");
         stok.setFont(new Font("SansSerif", Font.PLAIN, 12));
         stok.setForeground(it.menipis() ? Tema.ORANYE : Tema.ABU);
 

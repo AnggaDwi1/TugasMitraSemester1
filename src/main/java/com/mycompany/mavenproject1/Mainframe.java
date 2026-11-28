@@ -38,7 +38,7 @@ public class Mainframe extends JFrame {
         isi.add(dashboard, "dashboard");
         isi.add(menu, "menu");
         isi.add(transaksi, "transaksi");
-        isi.add(setting, "setting");
+        isi.add(setting, "s");
         isi.add(laporan, "laporan");
 
         add(buatSidebar(), BorderLayout.WEST);

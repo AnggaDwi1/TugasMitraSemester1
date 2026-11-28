@@ -43,7 +43,10 @@ public class SettingPanel extends JPanel {
     JTable tblMenu = new JTable();
     JTextField txtNamaMenu = new JTextField();
     JTextField txtHarga = new JTextField();
-    JTextField txtStok = new JTextField();
+    JTextField txtStokBiji = new JTextField();
+    JTextField txtStokMenu = new JTextField("0");
+    JTextField txtIsiPerPorsi = new JTextField("1");
+    JComboBox<String> cmbJenisStok = new JComboBox<>(new String[]{"Stok per porsi (menu lain)", "Tahu walik (biji)"});
     JTextArea txtDesk = new JTextArea(3, 15);
     JComboBox<String> cmbStatus = new JComboBox<>(new String[]{"tersedia", "habis"});
     JComboBox<Kat> cmbKat = new JComboBox<>();
@@ -116,7 +119,7 @@ public class SettingPanel extends JPanel {
     // =====================================================
     //  TAB 2: STRUK (nama/alamat/pesan struk, pengaturan + pratinjau langsung)
     // =====================================================
-    private final JTextArea areaStruk = new JTextArea();
+    private final Struk.PreviewArea areaStruk = new Struk.PreviewArea();
     private final JPanel kertasStruk = new JPanel(new BorderLayout());
 
     JPanel buatTabStruk() {
@@ -196,7 +199,7 @@ public class SettingPanel extends JPanel {
     void perbaruiPratinjau() {
         int mm = cmbKertas.getSelectedIndex() == 1 ? 58 : 80;
         int lebar = Pengaturan.lebar(mm, cmbUkuran.getSelectedIndex());
-        areaStruk.setText(Struk.contoh(txtToko.getText().trim(), txtAlamat.getText().trim(),
+        areaStruk.setIsiStruk(Struk.contoh(txtToko.getText().trim(), txtAlamat.getText().trim(),
                 txtFooter.getText().trim(), lebar));
 
         // lebar kertas di layar mengikuti 80 mm / 58 mm; huruf dikecilkan sampai 1 baris penuh muat
@@ -254,7 +257,7 @@ public class SettingPanel extends JPanel {
         });
         Tema.Kartu kartuTabel = new Tema.Kartu();
         kartuTabel.setLayout(new BorderLayout(0, 8));
-        JLabel petunjuk = new JLabel("Pilih menu di tabel untuk mengubah, mengganti gambar, atau menambah stok.");
+        JLabel petunjuk = new JLabel("Stok tahu walik dicatat dalam biji; isi per porsi diatur pada setiap menu.");
         petunjuk.setForeground(Tema.ABU);
         kartuTabel.add(petunjuk, BorderLayout.NORTH);
         kartuTabel.add(new JScrollPane(tblMenu), BorderLayout.CENTER);
@@ -286,9 +289,19 @@ public class SettingPanel extends JPanel {
         form.add(Box.createVerticalStrut(6));
         aksiGambar.setAlignmentX(Component.CENTER_ALIGNMENT);
         form.add(aksiGambar);
+        tambahKolom(form, "Stok tahu walik (biji, seluruh menu)", txtStokBiji);
+        JButton btnSimpanStok = Tema.tombol("Simpan Stok Tahu Walik", Tema.HIJAU);
+        btnSimpanStok.addActionListener(e -> simpanStokBiji());
+        btnSimpanStok.setAlignmentX(Component.CENTER_ALIGNMENT);
+        btnSimpanStok.setMaximumSize(new Dimension(300, 36));
+        form.add(Box.createVerticalStrut(5));
+        form.add(btnSimpanStok);
         tambahKolom(form, "Nama menu", txtNamaMenu);
         tambahKolom(form, "Harga", txtHarga);
-        tambahKolom(form, "Stok", txtStok);
+        tambahKolom(form, "Jenis stok menu", cmbJenisStok);
+        tambahKolom(form, "Stok menu (porsi siap jual)", txtStokMenu);
+        tambahKolom(form, "Isi tahu walik per porsi (biji)", txtIsiPerPorsi);
+        cmbJenisStok.addActionListener(e -> sesuaikanFormJenisStok());
         tambahKolom(form, "Kategori", cmbKat);
         tambahKolom(form, "Status", cmbStatus);
         JScrollPane scrollDesk = new JScrollPane(txtDesk);
@@ -296,18 +309,15 @@ public class SettingPanel extends JPanel {
         scrollDesk.getViewport().setBackground(Color.WHITE);
         tambahKolom(form, "Deskripsi", scrollDesk);
 
-        JButton btnTambahStok = Tema.tombol("+ Tambah Stok", Tema.HIJAU);
         JButton btnSimpan = Tema.tombol("Simpan", Tema.BIRU);
         JButton btnHapus = Tema.tombol("Hapus", Tema.MERAH);
         JButton btnBaru = new JButton("Baru / Kosongkan");
-        btnTambahStok.addActionListener(e -> tambahStok());
         btnSimpan.addActionListener(e -> simpanMenu());
         btnHapus.addActionListener(e -> hapusMenu());
         btnBaru.addActionListener(e -> kosongkanMenu());
 
         JPanel tombol = new JPanel(new GridLayout(0, 2, 6, 6));
         tombol.setOpaque(false);
-        tombol.add(btnTambahStok);
         tombol.add(btnSimpan);
         tombol.add(btnHapus);
         tombol.add(btnBaru);
@@ -371,9 +381,13 @@ public class SettingPanel extends JPanel {
         }
         tblMenu.setModel(Db.kueri(
                 "SELECT m.id_menu, m.nama_menu, COALESCE(k.nama_kategori,'-'), CAST(m.harga AS UNSIGNED), "
-              + "m.status, COALESCE(m.deskripsi,''), m.stok "
-              + "FROM menu m LEFT JOIN kategori_menu k ON k.id_kategori=m.id_kategori WHERE m.dihapus=0 ORDER BY m.id_menu",
-                new String[]{"ID", "Menu", "Kategori", "Harga", "Status", "Deskripsi", "Stok"}));
+              + "m.status, COALESCE(m.deskripsi,''), m.jenis_stok, "
+              + "CASE WHEN m.jenis_stok='TAHU_WALIK' THEN COALESCE(s.jumlah_biji,0) ELSE m.stok END, m.isi_per_porsi "
+              + "FROM menu m LEFT JOIN kategori_menu k ON k.id_kategori=m.id_kategori "
+              + "LEFT JOIN stok_tahu_walik s ON s.id=1 WHERE m.dihapus=0 ORDER BY m.id_menu",
+                new String[]{"No", "Menu", "Kategori", "Harga", "Status", "Deskripsi", "Jenis stok", "Stok tersedia*", "Isi/porsi (biji)"}));
+        Tema.kolomNomorUrut(tblMenu, 0);
+        muatStokBiji();
         kosongkanMenu();
     }
 
@@ -386,7 +400,11 @@ public class SettingPanel extends JPanel {
         txtHarga.setText(m.getValueAt(row, 3).toString());
         cmbStatus.setSelectedItem(m.getValueAt(row, 4).toString());
         txtDesk.setText(m.getValueAt(row, 5).toString());
-        txtStok.setText(m.getValueAt(row, 6).toString());
+        cmbJenisStok.setSelectedIndex("TAHU_WALIK".equalsIgnoreCase(m.getValueAt(row, 6).toString()) ? 1 : 0);
+        txtStokMenu.setText("PORSI".equalsIgnoreCase(m.getValueAt(row, 6).toString())
+                ? m.getValueAt(row, 7).toString() : "0");
+        txtIsiPerPorsi.setText(m.getValueAt(row, 8).toString());
+        sesuaikanFormJenisStok();
         muatGambar(idMenu);
         String namaKat = m.getValueAt(row, 2).toString();
         for (int i = 0; i < cmbKat.getItemCount(); i++) {
@@ -399,7 +417,10 @@ public class SettingPanel extends JPanel {
         tblMenu.clearSelection();
         txtNamaMenu.setText("");
         txtHarga.setText("");
-        txtStok.setText("0");
+        cmbJenisStok.setSelectedIndex(0);
+        txtStokMenu.setText("0");
+        txtIsiPerPorsi.setText("1");
+        sesuaikanFormJenisStok();
         txtDesk.setText("");
         setGambar(null);
         cmbStatus.setSelectedIndex(0);
@@ -431,14 +452,23 @@ public class SettingPanel extends JPanel {
             JOptionPane.showMessageDialog(this, "Harga harus berupa angka lebih dari 0");
             return;
         }
-        int stok;
+        int stokMenu;
         try {
-            stok = Integer.parseInt(txtStok.getText().trim());
-            if (stok < 0) throw new NumberFormatException();
+            stokMenu = Integer.parseInt(txtStokMenu.getText().trim());
+            if (stokMenu < 0) throw new NumberFormatException();
         } catch (NumberFormatException e) {
-            JOptionPane.showMessageDialog(this, "Stok harus berupa angka bulat 0 atau lebih");
+            JOptionPane.showMessageDialog(this, "Stok porsi harus berupa angka bulat 0 atau lebih");
             return;
         }
+        int isiPerPorsi;
+        try {
+            isiPerPorsi = Integer.parseInt(txtIsiPerPorsi.getText().trim());
+            if (isiPerPorsi <= 0) throw new NumberFormatException();
+        } catch (NumberFormatException e) {
+            JOptionPane.showMessageDialog(this, "Isi tahu walik per porsi harus minimal 1 biji");
+            return;
+        }
+        String jenisStok = cmbJenisStok.getSelectedIndex() == 1 ? "TAHU_WALIK" : "PORSI";
         Kat kat = (Kat) cmbKat.getSelectedItem();
         String desk = txtDesk.getText().trim();
         final boolean baru = idMenu == 0;
@@ -450,7 +480,7 @@ public class SettingPanel extends JPanel {
                 if (baru) {
                     int idBaru;
                     try (PreparedStatement ps = c.prepareStatement(
-                            "INSERT INTO menu (id_kategori, nama_menu, harga, deskripsi, status, gambar, stok) VALUES (?,?,?,?,?,?,?)",
+                            "INSERT INTO menu (id_kategori, nama_menu, harga, deskripsi, status, gambar, stok, jenis_stok, isi_per_porsi) VALUES (?,?,?,?,?,?, ?,?,?)",
                             Statement.RETURN_GENERATED_KEYS)) {
                         if (kat == null) ps.setNull(1, Types.INTEGER); else ps.setInt(1, kat.id);
                         ps.setString(2, nama);
@@ -458,7 +488,9 @@ public class SettingPanel extends JPanel {
                         ps.setString(4, desk.isEmpty() ? null : desk);
                         ps.setString(5, (String) cmbStatus.getSelectedItem());
                         setBlob(ps, 6, gambarTerpilih);
-                        ps.setInt(7, stok);
+                        ps.setInt(7, "PORSI".equals(jenisStok) ? stokMenu : 0);
+                        ps.setString(8, jenisStok);
+                        ps.setInt(9, isiPerPorsi);
                         ps.executeUpdate();
                         try (ResultSet k = ps.getGeneratedKeys()) { k.next(); idBaru = k.getInt(1); }
                     }
@@ -470,15 +502,17 @@ public class SettingPanel extends JPanel {
                     }
                 } else {
                     try (PreparedStatement ps = c.prepareStatement(
-                            "UPDATE menu SET id_kategori=?, nama_menu=?, harga=?, deskripsi=?, status=?, gambar=?, stok=? WHERE id_menu=?")) {
+                            "UPDATE menu SET id_kategori=?, nama_menu=?, harga=?, deskripsi=?, status=?, gambar=?, stok=?, jenis_stok=?, isi_per_porsi=? WHERE id_menu=?")) {
                         if (kat == null) ps.setNull(1, Types.INTEGER); else ps.setInt(1, kat.id);
                         ps.setString(2, nama);
                         ps.setDouble(3, harga);
                         ps.setString(4, desk.isEmpty() ? null : desk);
                         ps.setString(5, (String) cmbStatus.getSelectedItem());
                         setBlob(ps, 6, gambarTerpilih);
-                        ps.setInt(7, stok);
-                        ps.setInt(8, idLama);
+                        ps.setInt(7, "PORSI".equals(jenisStok) ? stokMenu : 0);
+                        ps.setString(8, jenisStok);
+                        ps.setInt(9, isiPerPorsi);
+                        ps.setInt(10, idLama);
                         ps.executeUpdate();
                     }
                 }
@@ -495,35 +529,43 @@ public class SettingPanel extends JPanel {
         }
     }
 
-    void tambahStok() {
-        if (idMenu == 0) {
-            JOptionPane.showMessageDialog(this, "Pilih menu di tabel dulu");
-            return;
+    private void muatStokBiji() {
+        try (Connection c = Koneksi.get();
+             Statement s = c.createStatement();
+             ResultSet rs = s.executeQuery("SELECT jumlah_biji FROM stok_tahu_walik WHERE id=1")) {
+            txtStokBiji.setText(rs.next() ? String.valueOf(rs.getInt(1)) : "0");
+        } catch (SQLException e) {
+            txtStokBiji.setText("0");
         }
-        String input = JOptionPane.showInputDialog(this,
-                "Tambah stok \"" + txtNamaMenu.getText() + "\" sebanyak:", "Tambah Stok", JOptionPane.PLAIN_MESSAGE);
-        if (input == null) return;
-        int tambah;
+    }
+
+    private void sesuaikanFormJenisStok() {
+        boolean tahuWalik = cmbJenisStok.getSelectedIndex() == 1;
+        txtStokMenu.setEnabled(!tahuWalik);
+        txtIsiPerPorsi.setEnabled(tahuWalik);
+    }
+
+    private void simpanStokBiji() {
+        int jumlah;
         try {
-            tambah = Integer.parseInt(input.trim());
-            if (tambah <= 0) throw new NumberFormatException();
+            jumlah = Integer.parseInt(txtStokBiji.getText().trim());
+            if (jumlah < 0) throw new NumberFormatException();
         } catch (NumberFormatException e) {
-            JOptionPane.showMessageDialog(this, "Masukkan angka bulat lebih dari 0");
+            JOptionPane.showMessageDialog(this, "Stok harus berupa angka bulat 0 atau lebih.");
             return;
         }
-        final int id = idMenu;
         try (Connection c = Koneksi.get();
              PreparedStatement ps = c.prepareStatement(
-                     "UPDATE menu SET stok = stok + ?, status='tersedia' WHERE id_menu=?")) {
-            ps.setInt(1, tambah);
-            ps.setInt(2, id);
+                     "INSERT INTO stok_tahu_walik (id, jumlah_biji) VALUES (1, ?) "
+                   + "ON DUPLICATE KEY UPDATE jumlah_biji=VALUES(jumlah_biji)")) {
+            ps.setInt(1, jumlah);
             ps.executeUpdate();
         } catch (SQLException e) {
-            Db.error(e);
+            JOptionPane.showMessageDialog(this, "Gagal menyimpan stok: " + e.getMessage());
             return;
         }
         muatMenu();
-        pilihBaris(id);
+        JOptionPane.showMessageDialog(this, "Stok persediaan tersimpan: " + jumlah + " biji.");
     }
 
     void hapusMenu() {
@@ -780,7 +822,8 @@ public class SettingPanel extends JPanel {
     void muatRasa() {
         tblRasa.setModel(Db.kueri(
                 "SELECT id_rasa, nama_rasa, COALESCE(keterangan,'') FROM varian_rasa ORDER BY id_rasa",
-                new String[]{"ID", "Rasa", "Keterangan"}));
+                new String[]{"No", "Rasa", "Keterangan"}));
+        Tema.kolomNomorUrut(tblRasa, 0);
     }
 
     void tambahRasa() {

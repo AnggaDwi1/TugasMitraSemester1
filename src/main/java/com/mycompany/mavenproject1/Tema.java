@@ -396,4 +396,29 @@ public class Tema {
         t.getTableHeader().setBackground(CREAM);
         t.getTableHeader().setForeground(COKELAT);
     }
+
+    /** Menampilkan indeks baris sebagai nomor urut tanpa mengubah ID asli pada model tabel. */
+    public static void kolomNomorUrut(JTable tabel, int indeksKolom) {
+        javax.swing.table.TableColumn kolom = tabel.getColumnModel().getColumn(indeksKolom);
+        kolom.setHeaderValue("No");
+        javax.swing.table.DefaultTableCellRenderer isi = new javax.swing.table.DefaultTableCellRenderer() {
+            @Override
+            public java.awt.Component getTableCellRendererComponent(JTable t, Object nilai, boolean dipilih,
+                    boolean fokus, int baris, int kolom) {
+                java.awt.Component komponen = super.getTableCellRendererComponent(
+                        t, nilai, dipilih, fokus, baris, kolom);
+                setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
+                setText(String.valueOf(baris + 1));
+                return komponen;
+            }
+        };
+        kolom.setCellRenderer(isi);
+
+        javax.swing.table.DefaultTableCellRenderer judul = new javax.swing.table.DefaultTableCellRenderer();
+        judul.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
+        judul.setBackground(CREAM);
+        judul.setForeground(COKELAT);
+        judul.setFont(new Font("SansSerif", Font.BOLD, 12));
+        kolom.setHeaderRenderer(judul);
+    }
 }

@@ -305,17 +305,19 @@ public final class MidtransServer {
     }
 
     private static void restoreReservedStock(Connection c, int idTrx) throws SQLException {
-        try (PreparedStatement ps = c.prepareStatement("SELECT id_menu, jumlah FROM transaksi_detail WHERE id_transaksi=?")) {
+        try (PreparedStatement ps = c.prepareStatement(
+                "UPDATE stok_tahu_walik SET jumlah_biji=jumlah_biji+("
+              + "SELECT COALESCE(SUM(d.jumlah_biji),0) FROM transaksi_detail d "
+              + "JOIN menu m ON m.id_menu=d.id_menu WHERE d.id_transaksi=?) WHERE id=1")) {
             ps.setInt(1, idTrx);
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    try (PreparedStatement stock = c.prepareStatement("UPDATE menu SET stok=stok+? WHERE id_menu=?")) {
-                        stock.setInt(1, rs.getInt("jumlah"));
-                        stock.setInt(2, rs.getInt("id_menu"));
-                        stock.executeUpdate();
-                    }
-                }
-            }
+            ps.executeUpdate();
+        }
+        try (PreparedStatement ps = c.prepareStatement(
+                "UPDATE menu m JOIN (SELECT id_menu, SUM(jumlah) jumlah FROM transaksi_detail "
+              + "WHERE id_transaksi=? AND jumlah_biji=0 GROUP BY id_menu) d ON d.id_menu=m.id_menu "
+              + "SET m.stok=m.stok+d.jumlah")) {
+            ps.setInt(1, idTrx);
+            ps.executeUpdate();
         }
     }
 
