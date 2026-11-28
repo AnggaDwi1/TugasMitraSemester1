@@ -130,7 +130,9 @@ public final class LogoToko {
         try (Statement s = c.createStatement()) {
             s.executeUpdate("CREATE TABLE IF NOT EXISTS pengaturan_gambar ("
                     + "kunci VARCHAR(50) NOT NULL PRIMARY KEY, "
-                    + "data MEDIUMBLOB NOT NULL)");
+                    + "data MEDIUMBLOB NOT NULL, "
+                    + "created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                    + "updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)");
         }
     }
 }

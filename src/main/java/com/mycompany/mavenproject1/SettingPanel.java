@@ -39,6 +39,14 @@ public class SettingPanel extends JPanel {
     JTextField txtRasa = new JTextField();
     JTextField txtKet = new JTextField();
 
+    // ----- kelola akun kasir (Owner) -----
+    JTable tblKasir = new JTable();
+    JTextField txtNamaKasir = new JTextField();
+    JTextField txtUidKartu = new JTextField();
+    JPasswordField txtPinKasir = new JPasswordField();
+    JPasswordField txtKonfirmasiPinKasir = new JPasswordField();
+    JComboBox<String> cmbRoleKasir = new JComboBox<>(new String[]{"Karyawan", "Owner"});
+
     // ----- kelola menu -----
     JTable tblMenu = new JTable();
     JTextField txtNamaMenu = new JTextField();
@@ -69,6 +77,7 @@ public class SettingPanel extends JPanel {
         tab.addTab("Struk", buatTabStruk());
         tab.addTab("Kelola Menu", buatTabMenu());
         tab.addTab("Varian Rasa", sisiKiri(buatKartuRasa(), 640));
+        tab.addTab("Kelola Kasir", buatTabKasir());
         tab.addTab("Logo Aplikasi", sisiKiri(buatKartuLogo(), 520));
         add(tab, BorderLayout.CENTER);
 
@@ -815,6 +824,7 @@ public class SettingPanel extends JPanel {
         perbaruiPratinjau();
         muatRasa();
         muatMenu();
+        muatKasir();
         logoBaru = null;
         tampilkanLogo(LogoToko.muat());
     }
@@ -824,6 +834,151 @@ public class SettingPanel extends JPanel {
                 "SELECT id_rasa, nama_rasa, COALESCE(keterangan,'') FROM varian_rasa ORDER BY id_rasa",
                 new String[]{"No", "Rasa", "Keterangan"}));
         Tema.kolomNomorUrut(tblRasa, 0);
+    }
+
+    private JPanel buatTabKasir() {
+        Tema.gayaTabel(tblKasir);
+        tblKasir.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+
+        Tema.Kartu kartuTabel = new Tema.Kartu();
+        kartuTabel.setLayout(new BorderLayout(0, 8));
+        JLabel petunjuk = new JLabel("Akun baru langsung aktif. Isi PIN, UID RFID, atau keduanya.");
+        petunjuk.setForeground(Tema.ABU);
+        kartuTabel.add(petunjuk, BorderLayout.NORTH);
+        kartuTabel.add(new JScrollPane(tblKasir), BorderLayout.CENTER);
+
+        JPanel form = new JPanel(new GridLayout(0, 1, 0, 5));
+        form.setOpaque(false);
+        form.add(new JLabel("Nama kasir"));
+        form.add(txtNamaKasir);
+        form.add(new JLabel("Peran"));
+        form.add(cmbRoleKasir);
+        form.add(new JLabel("UID kartu RFID (opsional)"));
+        form.add(txtUidKartu);
+        form.add(new JLabel("PIN baru (opsional, minimal 4 angka)"));
+        form.add(txtPinKasir);
+        form.add(new JLabel("Ulangi PIN"));
+        form.add(txtKonfirmasiPinKasir);
+
+        JLabel keamanan = new JLabel("PIN disimpan dalam bentuk hash.");
+        keamanan.setForeground(Tema.ABU);
+        JButton btnTambah = Tema.tombol("Tambah Akun", Tema.BIRU);
+        btnTambah.addActionListener(e -> tambahKasir());
+        JButton btnBersihkan = new JButton("Kosongkan Form");
+        btnBersihkan.addActionListener(e -> kosongkanFormKasir());
+
+        JPanel bawah = new JPanel(new GridLayout(0, 1, 0, 7));
+        bawah.setOpaque(false);
+        bawah.add(keamanan);
+        bawah.add(btnTambah);
+        bawah.add(btnBersihkan);
+
+        Tema.Kartu kartuForm = new Tema.Kartu();
+        kartuForm.setLayout(new BorderLayout(0, 10));
+        kartuForm.setPreferredSize(new Dimension(330, 0));
+        kartuForm.add(new JLabel("<html><b>Akun Baru</b></html>"), BorderLayout.NORTH);
+        kartuForm.add(form, BorderLayout.CENTER);
+        kartuForm.add(bawah, BorderLayout.SOUTH);
+
+        JPanel panel = new JPanel(new BorderLayout(14, 0));
+        panel.setOpaque(false);
+        panel.setBorder(BorderFactory.createEmptyBorder(14, 0, 0, 0));
+        panel.add(kartuTabel, BorderLayout.CENTER);
+        panel.add(kartuForm, BorderLayout.EAST);
+        return panel;
+    }
+
+    private void muatKasir() {
+        tblKasir.setModel(Db.kueri(
+                "SELECT id_kasir, nama_kasir, role, status, "
+              + "CASE WHEN pin_hash IS NOT NULL AND uid_kartu IS NOT NULL THEN 'PIN + RFID' "
+              + "WHEN pin_hash IS NOT NULL THEN 'PIN' WHEN uid_kartu IS NOT NULL THEN 'RFID' "
+              + "ELSE 'Belum ada metode login' END "
+              + "FROM kasir ORDER BY id_kasir",
+                new String[]{"No", "Nama", "Peran", "Status", "Login dengan"}));
+        Tema.kolomNomorUrut(tblKasir, 0);
+    }
+
+    private void tambahKasir() {
+        String nama = txtNamaKasir.getText().trim();
+        String uid = txtUidKartu.getText().trim();
+        char[] pin = txtPinKasir.getPassword();
+        char[] konfirmasi = txtKonfirmasiPinKasir.getPassword();
+        try {
+            if (nama.isEmpty()) throw new IllegalArgumentException("Nama kasir wajib diisi.");
+            if (nama.length() > 50) throw new IllegalArgumentException("Nama kasir maksimal 50 karakter.");
+            if (uid.length() > 30) throw new IllegalArgumentException("UID RFID maksimal 30 karakter.");
+            if (uid.isEmpty() && pin.length == 0) {
+                throw new IllegalArgumentException("Isi PIN atau UID RFID agar akun bisa digunakan untuk login.");
+            }
+            if (pin.length > 0) {
+                if (pin.length < 4 || !hanyaAngka(pin)) {
+                    throw new IllegalArgumentException("PIN harus minimal 4 angka.");
+                }
+                if (!java.util.Arrays.equals(pin, konfirmasi)) {
+                    throw new IllegalArgumentException("PIN dan konfirmasi tidak sama.");
+                }
+            }
+
+            String hashPin = pin.length == 0 ? null : PinUtil.hash(pin);
+            String role = cmbRoleKasir.getSelectedIndex() == 1 ? "OWNER" : "KARYAWAN";
+            try (Connection c = Koneksi.get()) {
+                if (namaSudahDipakai(c, nama)) {
+                    throw new IllegalArgumentException("Nama kasir tersebut sudah digunakan.");
+                }
+                if (!uid.isEmpty() && uidSudahDipakai(c, uid)) {
+                    throw new IllegalArgumentException("UID kartu tersebut sudah terdaftar.");
+                }
+                try (PreparedStatement ps = c.prepareStatement(
+                        "INSERT INTO kasir (nama_kasir, uid_kartu, status, role, pin_hash) VALUES (?,?, 'aktif', ?,?)")) {
+                    ps.setString(1, nama);
+                    if (uid.isEmpty()) ps.setNull(2, Types.VARCHAR); else ps.setString(2, uid);
+                    ps.setString(3, role);
+                    if (hashPin == null) ps.setNull(4, Types.VARCHAR); else ps.setString(4, hashPin);
+                    ps.executeUpdate();
+                }
+            }
+            kosongkanFormKasir();
+            muatKasir();
+            JOptionPane.showMessageDialog(this, "Akun " + nama + " berhasil ditambahkan.");
+        } catch (IllegalArgumentException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage(), "Periksa Data Akun", JOptionPane.WARNING_MESSAGE);
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, "Gagal menambahkan akun: " + e.getMessage(),
+                    "Database", JOptionPane.ERROR_MESSAGE);
+        } finally {
+            java.util.Arrays.fill(pin, '\0');
+            java.util.Arrays.fill(konfirmasi, '\0');
+        }
+    }
+
+    private boolean namaSudahDipakai(Connection c, String nama) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "SELECT COUNT(*) FROM kasir WHERE LOWER(TRIM(nama_kasir))=LOWER(TRIM(?))")) {
+            ps.setString(1, nama);
+            try (ResultSet rs = ps.executeQuery()) { rs.next(); return rs.getInt(1) > 0; }
+        }
+    }
+
+    private boolean uidSudahDipakai(Connection c, String uid) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "SELECT COUNT(*) FROM kasir WHERE LOWER(TRIM(uid_kartu))=LOWER(TRIM(?))")) {
+            ps.setString(1, uid);
+            try (ResultSet rs = ps.executeQuery()) { rs.next(); return rs.getInt(1) > 0; }
+        }
+    }
+
+    private boolean hanyaAngka(char[] teks) {
+        for (char c : teks) if (!Character.isDigit(c)) return false;
+        return true;
+    }
+
+    private void kosongkanFormKasir() {
+        txtNamaKasir.setText("");
+        txtUidKartu.setText("");
+        txtPinKasir.setText("");
+        txtKonfirmasiPinKasir.setText("");
+        cmbRoleKasir.setSelectedIndex(0);
     }
 
     void tambahRasa() {

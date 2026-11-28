@@ -14,9 +14,13 @@ import java.security.MessageDigest;
 
 public class LoginFrame extends JFrame {
 
-    private JTextField txtRfid;
     private JTextField txtNama;
     private JPasswordField txtPin;
+    private JButton btnTapRfid;
+    private JLabel lblStatusRfid;
+    private final StringBuilder bufferRfid = new StringBuilder();
+    private long waktuKeyRfid;
+    private KeyEventDispatcher dispatcherRfid;
 
     public LoginFrame() {
         setTitle("Login Kasir - CHIKAS");
@@ -37,12 +41,19 @@ public class LoginFrame extends JFrame {
 
         utama.add(buatPanelForm());
         utama.add(buatPanelBanner());
+
+        pasangListenerRFID();
+        addWindowListener(new WindowAdapter() {
+            @Override public void windowOpened(WindowEvent e) { btnTapRfid.requestFocusInWindow(); }
+            @Override public void windowClosed(WindowEvent e) { lepasListenerRFID(); }
+        });
     }
 
     // ─── SISI KIRI: FORM LOGIN ────────────────────────────────
     private JPanel buatPanelForm() {
-        JPanel wrapper = new JPanel(new GridBagLayout());
+        JPanel wrapper = new JPanel(new BorderLayout());
         wrapper.setBackground(Color.WHITE);
+        wrapper.setBorder(BorderFactory.createEmptyBorder(0, 29, 0, 33));
 
         JPanel form = new JPanel() {
             @Override
@@ -80,12 +91,33 @@ public class LoginFrame extends JFrame {
 
         form.add(Box.createVerticalStrut(28));
 
-        // ── Field: Tap kartu RFID ──
-        form.add(buatLabel("Tap Kartu RFID"));
+        // ── Area scan RFID: UID dibaca langsung dari reader ──
+        btnTapRfid = new JButton("Tempelkan Kartu RFID");
+        btnTapRfid.setFont(new Font("SansSerif", Font.BOLD, 14));
+        btnTapRfid.setForeground(Tema.COKELAT);
+        btnTapRfid.setBackground(Tema.CREAM);
+        btnTapRfid.setFocusPainted(false);
+        btnTapRfid.setFocusable(true);
+        btnTapRfid.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        btnTapRfid.setAlignmentX(Component.LEFT_ALIGNMENT);
+        btnTapRfid.setMaximumSize(new Dimension(Integer.MAX_VALUE, 48));
+        btnTapRfid.setPreferredSize(new Dimension(300, 48));
+        btnTapRfid.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createDashedBorder(Tema.GARIS, 1.5f, 5f, 3f, true),
+                BorderFactory.createEmptyBorder(8, 12, 8, 12)));
+        btnTapRfid.addActionListener(e -> {
+            btnTapRfid.requestFocusInWindow();
+            lblStatusRfid.setText("Silakan tempelkan kartu pada reader.");
+        });
+        form.add(buatLabel("Login dengan RFID"));
         form.add(Box.createVerticalStrut(6));
-        txtRfid = buatTextField("Tempelkan kartu di reader...");
-        txtRfid.addActionListener(e -> prosesLogin(txtRfid.getText().trim()));
-        form.add(txtRfid);
+        form.add(btnTapRfid);
+        form.add(Box.createVerticalStrut(4));
+        lblStatusRfid = new JLabel("Reader akan membaca UID kartu secara otomatis.");
+        lblStatusRfid.setFont(new Font("SansSerif", Font.PLAIN, 11));
+        lblStatusRfid.setForeground(Tema.ABU);
+        lblStatusRfid.setAlignmentX(Component.LEFT_ALIGNMENT);
+        form.add(lblStatusRfid);
 
         form.add(Box.createVerticalStrut(16));
 
@@ -175,8 +207,52 @@ public class LoginFrame extends JFrame {
         lblFooter.setAlignmentX(Component.LEFT_ALIGNMENT);
         form.add(lblFooter);
 
-        wrapper.add(form);
+        wrapper.add(form, BorderLayout.CENTER);
         return wrapper;
+    }
+
+    /** Reader USB keyboard-wedge mengirim UID diikuti Enter, tanpa kolom input terlihat. */
+    private void pasangListenerRFID() {
+        dispatcherRfid = e -> {
+            if (!isActive() || txtNama == null || txtPin == null) return false;
+            Component fokus = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+            if (fokus == txtNama || fokus == txtPin) {
+                bufferRfid.setLength(0);
+                return false;
+            }
+            if (e.getID() == KeyEvent.KEY_PRESSED && e.getKeyCode() == KeyEvent.VK_ENTER) {
+                if (bufferRfid.length() >= 5) {
+                    String uid = bufferRfid.toString();
+                    bufferRfid.setLength(0);
+                    SwingUtilities.invokeLater(() -> prosesLogin(uid));
+                    return true;
+                }
+                bufferRfid.setLength(0);
+                return false;
+            }
+            if (e.getID() != KeyEvent.KEY_TYPED) return false;
+            char karakter = e.getKeyChar();
+            if (karakter == '\n' || karakter == '\r') return false;
+            long sekarang = System.currentTimeMillis();
+            if (sekarang - waktuKeyRfid > 700) bufferRfid.setLength(0);
+            waktuKeyRfid = sekarang;
+            if (Character.isLetterOrDigit(karakter) || karakter == ':' || karakter == '-') {
+                if (bufferRfid.length() < 30) {
+                    bufferRfid.append(karakter);
+                    return true;
+                }
+            }
+            return false;
+        };
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(dispatcherRfid);
+    }
+
+    private void lepasListenerRFID() {
+        if (dispatcherRfid != null) {
+            KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(dispatcherRfid);
+            dispatcherRfid = null;
+        }
+        bufferRfid.setLength(0);
     }
 
     // ─── SISI KANAN: BANNER DEKORATIF ─────────────────────────
@@ -348,9 +424,9 @@ public class LoginFrame extends JFrame {
 
     // ─── PROSES LOGIN RFID ────────────────────────────────────
     private void prosesLogin(String uidCard) {
-        txtRfid.setText("");
         if (uidCard.isEmpty()) return;
         if (System.currentTimeMillis() - Sesi.waktuTerakhirTap < 4000) return;
+        lblStatusRfid.setText("Memeriksa kartu...");
 
         String sql = "SELECT id_kasir, nama_kasir, role FROM kasir WHERE uid_kartu = ? AND status = 'aktif'";
         try (Connection c = Koneksi.get(); PreparedStatement ps = c.prepareStatement(sql)) {
@@ -370,14 +446,17 @@ public class LoginFrame extends JFrame {
                         }
                     }
                     new Mainframe().setVisible(true);
+                    lepasListenerRFID();
                     this.dispose();
                 } else {
+                    lblStatusRfid.setText("Kartu belum terdaftar atau tidak aktif.");
                     JOptionPane.showMessageDialog(this,
                             "Akses Ditolak! Kartu tidak terdaftar atau nonaktif.",
                             "Gagal Login", JOptionPane.ERROR_MESSAGE);
                 }
             }
         } catch (SQLException e) {
+            lblStatusRfid.setText("Tidak dapat membaca data kartu.");
             Db.error(e);
         }
     }
@@ -410,6 +489,7 @@ public class LoginFrame extends JFrame {
                     }
                 }
                 new Mainframe().setVisible(true);
+                lepasListenerRFID();
                 dispose();
             }
         } catch (SQLException e) {
