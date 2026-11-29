@@ -65,20 +65,28 @@ public class SettingPanel extends JPanel {
     int idMenu = 0;
 
     public SettingPanel() {
+        this(false);
+    }
+
+    /** Gunakan mode khusus untuk mengelompokkan daftar menu dan varian rasa di sidebar. */
+    public SettingPanel(boolean hanyaKelolaMenu) {
         setLayout(new BorderLayout(0, 12));
         setBackground(Tema.BG);
         setBorder(BorderFactory.createEmptyBorder(16, 20, 16, 20));
-        add(Tema.judul("Setting"), BorderLayout.NORTH);
+        add(Tema.judul(hanyaKelolaMenu ? "Kelola Menu" : "Setting"), BorderLayout.NORTH);
 
         JTabbedPane tab = new JTabbedPane();
         tab.setFont(new Font("SansSerif", Font.BOLD, 13));
         tab.setOpaque(false);
-        tab.addTab("Toko", sisiKiri(buatKartuToko(), 520));
-        tab.addTab("Struk", buatTabStruk());
-        tab.addTab("Kelola Menu", buatTabMenu());
-        tab.addTab("Varian Rasa", sisiKiri(buatKartuRasa(), 640));
-        tab.addTab("Kelola Kasir", buatTabKasir());
-        tab.addTab("Logo Aplikasi", sisiKiri(buatKartuLogo(), 520));
+        if (hanyaKelolaMenu) {
+            tab.addTab("Daftar Menu & Stok", buatTabMenu());
+            tab.addTab("Varian Rasa", sisiKiri(buatKartuRasa(), 640));
+        } else {
+            tab.addTab("Toko", sisiKiri(buatKartuToko(), 520));
+            tab.addTab("Struk", buatTabStruk());
+            tab.addTab("Kelola Kasir", buatTabKasir());
+            tab.addTab("Logo Aplikasi", sisiKiri(buatKartuLogo(), 520));
+        }
         add(tab, BorderLayout.CENTER);
 
         segarkan();

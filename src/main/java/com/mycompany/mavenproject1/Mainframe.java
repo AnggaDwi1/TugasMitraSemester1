@@ -18,8 +18,8 @@ public class Mainframe extends JFrame {
 
     DashboardPanel dashboard = new DashboardPanel();
     TransaksiPanel transaksi = new TransaksiPanel();
-    MenuPanel menu = new MenuPanel();
     SettingPanel setting = new SettingPanel();
+    SettingPanel kelolaMenu = new SettingPanel(true);
     LaporanPanel laporan = new LaporanPanel();
 
     List<Tema.NavTombol> navTombol = new ArrayList<>();
@@ -36,8 +36,8 @@ public class Mainframe extends JFrame {
         setLayout(new BorderLayout());
 
         isi.add(dashboard, "dashboard");
-        isi.add(menu, "menu");
         isi.add(transaksi, "transaksi");
+        isi.add(kelolaMenu, "kelola-menu");
         isi.add(setting, "setting");
         isi.add(laporan, "laporan");
 
@@ -205,8 +205,8 @@ void logoutOtomatis() {
         // ----- menu navigasi -----
         JPanel nav = new JPanel(new GridLayout(0, 1, 0, 6));
         nav.setOpaque(false);
-        String[] nama = {"Dashboard", "Menu", "Transaksi", "Laporan", "Setting"};
-        String[] kunci = {"dashboard", "menu", "transaksi", "laporan", "setting"};
+        String[] nama = {"Dashboard", "Kelola Menu", "Transaksi", "Laporan", "Setting"};
+        String[] kunci = {"dashboard", "kelola-menu", "transaksi", "laporan", "setting"};
         String[] ikon = {"dashboard", "menu", "transaksi", "laporan", "setting"};
         for (int i = 0; i < nama.length; i++) {
             if (!"OWNER".equalsIgnoreCase(Sesi.roleKasir) && !"transaksi".equals(kunci[i])) continue;
@@ -307,7 +307,7 @@ void logoutOtomatis() {
         if (!"OWNER".equalsIgnoreCase(Sesi.roleKasir) && !"transaksi".equals(nama)) return;
         switch (nama) {
             case "dashboard": dashboard.segarkan(); break;
-            case "menu": menu.segarkan(); break;
+            case "kelola-menu": kelolaMenu.segarkan(); break;
             case "transaksi": transaksi.segarkan(); break;
             case "setting": setting.segarkan(); break;
             case "laporan": laporan.segarkan(); break;
