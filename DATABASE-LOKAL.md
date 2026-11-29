@@ -13,7 +13,9 @@ MySQL sendiri atau terhubung ke server database yang memang bisa diakses bersama
    Skrip ini menyiapkan stok, metode/tabel Midtrans, dan kolom pendukung aplikasi.
 5. Jalankan `database/migrations/008_timestamps_audit.sql` untuk menambahkan timestamp
    standar. Kedua skrip memeriksa kolom yang sudah ada sebelum menambahkannya.
-6. Jalankan aplikasi. Saat pertama kali dibuka, aplikasi memindahkan gambar menu lama
+6. Jalankan `database/migrations/010_campur_rasa_transaksi.sql` untuk menyimpan pilihan
+   beberapa rasa pada satu item transaksi. Aplikasi juga menyiapkan tabel ini saat mulai.
+7. Jalankan aplikasi. Saat pertama kali dibuka, aplikasi memindahkan gambar menu lama
    dari kolom BLOB database ke `assets/menu/`, lalu mengubah `menu.gambar` menjadi alamat
    relatif file. Jangan mengubah tipe kolom gambar secara manual sebelum aplikasi pertama
    kali dijalankan. Pengaturan bawaan koneksi adalah `localhost:3306`, user `root`,

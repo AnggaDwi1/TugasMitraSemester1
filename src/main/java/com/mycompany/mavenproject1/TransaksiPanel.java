@@ -35,6 +35,7 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
@@ -62,6 +63,8 @@ public class TransaksiPanel extends JPanel {
 
     static class Item {
         int idMenu; String nama; int idRasa; String rasa; double harga; int qty; int isiPerPorsi; boolean stokTahuWalik; String catatan;
+        List<Rasa> daftarRasa = new ArrayList<>();
+        List<Rasa> rasaDipilih = new ArrayList<>();
         double subtotal() { return harga * qty; }
     }
 
@@ -478,7 +481,7 @@ public class TransaksiPanel extends JPanel {
             return;
         }
 
-        final Rasa[] pilihRasa = { daftarRasa.isEmpty() ? new Rasa(0, "Tanpa rasa") : daftarRasa.get(0) };
+        final List<Rasa> pilihRasa = new ArrayList<>();
         final int[] qty = { 1 };
         final boolean[] ok = { false };
 
@@ -521,10 +524,10 @@ public class TransaksiPanel extends JPanel {
         if (!daftarRasa.isEmpty()) {
             JPanel chips = new JPanel(new GridLayout(0, 2, 8, 8));
             chips.setOpaque(false);
-            ButtonGroup grup = new ButtonGroup();
             boolean pertama = true;
             for (Rasa r : daftarRasa) {
                 JToggleButton t = new JToggleButton(r.nama, pertama);
+                if (pertama) pilihRasa.add(r);
                 pertama = false;
                 t.putClientProperty("JButton.buttonType", "roundRect");
                 t.putClientProperty("JButton.selectedBackground", Tema.KUNING);
@@ -535,11 +538,16 @@ public class TransaksiPanel extends JPanel {
                 t.setFocusPainted(false);
                 t.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
                 t.setMargin(new Insets(8, 12, 8, 12));
-                t.addActionListener(e -> pilihRasa[0] = r);
-                grup.add(t);
+                t.addActionListener(e -> {
+                    if (t.isSelected()) {
+                        if (!berisiRasa(pilihRasa, r.id)) pilihRasa.add(r);
+                    } else {
+                        pilihRasa.removeIf(p -> p.id == r.id);
+                    }
+                });
                 chips.add(t);
             }
-            tambahV(isi, seksi("Pilih Rasa"), 6);
+            tambahV(isi, seksi("Pilih Rasa (boleh lebih dari satu)"), 6);
             tambahV(isi, chips, 16);
         }
 
@@ -626,13 +634,16 @@ public class TransaksiPanel extends JPanel {
 
         if (!ok[0]) return;
 
-        Rasa rasa = pilihRasa[0];
+        if (!daftarRasa.isEmpty() && pilihRasa.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Pilih minimal satu rasa.", "Rasa belum dipilih", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
         int jumlah = qty[0];
         String cat = txtCatatan.getText().trim();
 
-        // item yang sama (menu + rasa + catatan) digabung jumlahnya
+        // Item yang sama (menu + kombinasi rasa + catatan) digabung jumlahnya.
         for (Item it : keranjang) {
-            if (it.idMenu == idMenu && it.idRasa == rasa.id && it.catatan.equals(cat)) {
+            if (it.idMenu == idMenu && idRasaTerpilih(it.rasaDipilih).equals(idRasaTerpilih(pilihRasa)) && it.catatan.equals(cat)) {
                 it.qty += jumlah;
                 refreshKeranjang();
                 return;
@@ -641,8 +652,8 @@ public class TransaksiPanel extends JPanel {
         Item it = new Item();
         it.idMenu = idMenu;
         it.nama = nama;
-        it.idRasa = rasa.id;
-        it.rasa = rasa.id == 0 ? "-" : rasa.nama;
+        it.daftarRasa = new ArrayList<>(daftarRasa);
+        setRasaItem(it, pilihRasa);
         it.harga = harga;
         it.qty = jumlah;
         it.isiPerPorsi = isiPerPorsi;
@@ -690,10 +701,31 @@ public class TransaksiPanel extends JPanel {
         k.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
         k.setLayout(new BorderLayout(8, 0));
 
-        String rasa = it.idRasa == 0 ? "" : " (" + Tema.esc(it.rasa) + ")";
         String cat = it.catatan.isEmpty() ? "" : "<br>*" + Tema.esc(it.catatan);
-        JLabel info = new JLabel("<html><body style='width:105px'><b>" + Tema.esc(it.nama) + "</b>" + rasa
-                + "<br><span style='color:#9A7B63'>@ " + Tema.rp(it.harga) + "</span>" + cat + "</body></html>");
+        JPanel info = new JPanel();
+        info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
+        info.setOpaque(false);
+        JLabel nama = new JLabel("<html><body style='width:105px'><b>" + Tema.esc(it.nama) + "</b></body></html>");
+        JButton rasa = new JButton("<html><u>" + Tema.esc(teksRasa(it)) + "</u></html>");
+        rasa.setBorderPainted(false);
+        rasa.setContentAreaFilled(false);
+        rasa.setFocusPainted(false);
+        rasa.setForeground(Tema.COKELAT);
+        rasa.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        rasa.setHorizontalAlignment(SwingConstants.LEFT);
+        rasa.setAlignmentX(Component.LEFT_ALIGNMENT);
+        rasa.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        rasa.setToolTipText("Klik untuk mengganti atau mencampur rasa");
+        rasa.addActionListener(e -> ubahRasaItem(it));
+        JLabel harga = new JLabel("@ " + Tema.rp(it.harga));
+        harga.setForeground(new Color(0x9A7B63));
+        info.add(nama);
+        if (!it.daftarRasa.isEmpty()) info.add(rasa);
+        info.add(harga);
+        if (!it.catatan.isEmpty()) {
+            JLabel catatan = new JLabel("<html><body style='width:105px'>*" + Tema.esc(it.catatan) + "</body></html>");
+            info.add(catatan);
+        }
 
         JButton min = tombolQty("-");
         JButton plus = tombolQty("+");
@@ -725,6 +757,63 @@ public class TransaksiPanel extends JPanel {
         k.add(info, BorderLayout.CENTER);
         k.add(kanan, BorderLayout.EAST);
         return k;
+    }
+
+    private void ubahRasaItem(Item item) {
+        List<Rasa> hasil = dialogPilihRasa(this, item.daftarRasa, item.rasaDipilih);
+        if (hasil == null) return;
+        if (!item.daftarRasa.isEmpty() && hasil.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Pilih minimal satu rasa.", "Rasa belum dipilih", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        setRasaItem(item, hasil);
+        refreshKeranjang();
+    }
+
+    private List<Rasa> dialogPilihRasa(Component induk, List<Rasa> tersedia, List<Rasa> terpilih) {
+        JPanel pilihan = new JPanel(new GridLayout(0, 2, 8, 8));
+        List<JCheckBox> kotak = new ArrayList<>();
+        for (Rasa rasa : tersedia) {
+            JCheckBox cb = new JCheckBox(rasa.nama, berisiRasa(terpilih, rasa.id));
+            cb.setForeground(Tema.COKELAT);
+            kotak.add(cb);
+            pilihan.add(cb);
+        }
+        int jawaban = JOptionPane.showConfirmDialog(induk, pilihan, "Pilih/campur rasa",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (jawaban != JOptionPane.OK_OPTION) return null;
+        List<Rasa> hasil = new ArrayList<>();
+        for (int i = 0; i < tersedia.size(); i++) if (kotak.get(i).isSelected()) hasil.add(tersedia.get(i));
+        return hasil;
+    }
+
+    private static boolean berisiRasa(List<Rasa> daftar, int id) {
+        return daftar.stream().anyMatch(r -> r.id == id);
+    }
+
+    private static List<Integer> idRasaTerpilih(List<Rasa> daftar) {
+        List<Integer> ids = new ArrayList<>();
+        for (Rasa rasa : daftar) ids.add(rasa.id);
+        java.util.Collections.sort(ids);
+        return ids;
+    }
+
+    private static void setRasaItem(Item item, List<Rasa> pilihan) {
+        item.rasaDipilih = new ArrayList<>(pilihan);
+        if (item.rasaDipilih.isEmpty()) {
+            item.idRasa = 0;
+            item.rasa = "-";
+            return;
+        }
+        item.idRasa = item.rasaDipilih.get(0).id;
+        item.rasa = teksRasa(item);
+    }
+
+    private static String teksRasa(Item item) {
+        if (item.rasaDipilih.isEmpty()) return "Pilih rasa";
+        List<String> nama = new ArrayList<>();
+        for (Rasa rasa : item.rasaDipilih) nama.add(rasa.nama);
+        return "(" + String.join(" + ", nama) + ")";
     }
 
     JButton tombolQty(String teks) {
@@ -838,7 +927,9 @@ public class TransaksiPanel extends JPanel {
                 // 3. detail (subtotal dihitung otomatis oleh MySQL, jadi tidak diisi)
                 try (PreparedStatement ps = c.prepareStatement(
                         "INSERT INTO transaksi_detail (id_transaksi, id_menu, id_rasa, jumlah, jumlah_biji, harga_satuan, catatan) "
-                      + "VALUES (?,?,?,?,?,?,?)")) {
+                      + "VALUES (?,?,?,?,?,?,?)", Statement.RETURN_GENERATED_KEYS);
+                     PreparedStatement psRasa = c.prepareStatement(
+                             "INSERT INTO transaksi_detail_varian (id_detail, id_rasa) VALUES (?,?)")) {
                     for (Item it : keranjang) {
                         ps.setInt(1, idTrx);
                         ps.setInt(2, it.idMenu);
@@ -847,9 +938,18 @@ public class TransaksiPanel extends JPanel {
                         ps.setInt(5, it.stokTahuWalik ? it.qty * it.isiPerPorsi : 0);
                         ps.setDouble(6, it.harga);
                         ps.setString(7, it.catatan.isEmpty() ? null : it.catatan);
-                        ps.addBatch();
+                        ps.executeUpdate();
+                        try (ResultSet generated = ps.getGeneratedKeys()) {
+                            if (!generated.next()) throw new SQLException("ID detail transaksi tidak terbentuk.");
+                            int idDetail = generated.getInt(1);
+                            for (Rasa rasa : it.rasaDipilih) {
+                                psRasa.setInt(1, idDetail);
+                                psRasa.setInt(2, rasa.id);
+                                psRasa.addBatch();
+                            }
+                        }
                     }
-                    ps.executeBatch();
+                    psRasa.executeBatch();
                 }
 
                 // 3b. kurangi stok tahu walik bersama dalam biji dan stok menu lain per porsi.

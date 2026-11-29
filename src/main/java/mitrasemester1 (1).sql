@@ -418,6 +418,16 @@ ALTER TABLE `transaksi_detail`
 ALTER TABLE `varian_rasa`
   ADD PRIMARY KEY (`id_rasa`);
 
+-- Pilihan rasa untuk tiap item transaksi; mendukung lebih dari satu rasa.
+CREATE TABLE `transaksi_detail_varian` (
+  `id_detail` int NOT NULL,
+  `id_rasa` int NOT NULL,
+  PRIMARY KEY (`id_detail`, `id_rasa`),
+  KEY `idx_detail_varian_rasa` (`id_rasa`),
+  CONSTRAINT `fk_detail_varian_detail` FOREIGN KEY (`id_detail`) REFERENCES `transaksi_detail` (`id_detail`) ON DELETE CASCADE,
+  CONSTRAINT `fk_detail_varian_rasa` FOREIGN KEY (`id_rasa`) REFERENCES `varian_rasa` (`id_rasa`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 --
 -- AUTO_INCREMENT for dumped tables
 --

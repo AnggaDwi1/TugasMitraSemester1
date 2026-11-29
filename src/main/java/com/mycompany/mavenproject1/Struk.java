@@ -62,7 +62,10 @@ public class Struk {
     // =====================================================
     public static String bangun(int idTransaksi) throws SQLException {
         String sql = "SELECT t.kode_transaksi, t.tanggal, t.total_harga, t.status, "
-                + "m.nama_menu, r.nama_rasa, d.jumlah, d.harga_satuan, d.subtotal, d.catatan, "
+                + "m.nama_menu, COALESCE((SELECT GROUP_CONCAT(v.nama_rasa ORDER BY v.id_rasa SEPARATOR ' + ') "
+                + "FROM transaksi_detail_varian dv JOIN varian_rasa v ON v.id_rasa=dv.id_rasa "
+                + "WHERE dv.id_detail=d.id_detail), r.nama_rasa) AS nama_rasa, "
+                + "d.jumlah, d.harga_satuan, d.subtotal, d.catatan, "
                 + "p.metode, p.jumlah_bayar, p.kembalian "
                 + "FROM transaksi t "
                 + "JOIN transaksi_detail d ON d.id_transaksi = t.id_transaksi "

@@ -55,6 +55,10 @@ public class SettingPanel extends JPanel {
     JTextField txtStokMenu = new JTextField("0");
     JTextField txtIsiPerPorsi = new JTextField("1");
     JComboBox<String> cmbJenisStok = new JComboBox<>(new String[]{"Stok per porsi (menu lain)", "Tahu walik (biji)"});
+    JPanel panelStokTahuWalik;
+    JPanel barisStokMenu;
+    JPanel barisIsiPerPorsi;
+    JPanel formMenuPanel;
     JTextArea txtDesk = new JTextArea(3, 15);
     JComboBox<String> cmbStatus = new JComboBox<>(new String[]{"tersedia", "habis"});
     JComboBox<Kat> cmbKat = new JComboBox<>();
@@ -275,7 +279,7 @@ public class SettingPanel extends JPanel {
         });
         Tema.Kartu kartuTabel = new Tema.Kartu();
         kartuTabel.setLayout(new BorderLayout(0, 8));
-        JLabel petunjuk = new JLabel("Stok tahu walik dicatat dalam biji; isi per porsi diatur pada setiap menu.");
+        JLabel petunjuk = new JLabel("Semua varian tahu walik memakai satu stok bersama; isi per porsi diatur per menu.");
         petunjuk.setForeground(Tema.ABU);
         kartuTabel.add(petunjuk, BorderLayout.NORTH);
         kartuTabel.add(new JScrollPane(tblMenu), BorderLayout.CENTER);
@@ -285,6 +289,7 @@ public class SettingPanel extends JPanel {
         txtDesk.setWrapStyleWord(true);
 
         JPanel form = new JPanel();
+        formMenuPanel = form;
         form.setLayout(new BoxLayout(form, BoxLayout.Y_AXIS));
         form.setOpaque(false);
 
@@ -307,18 +312,39 @@ public class SettingPanel extends JPanel {
         form.add(Box.createVerticalStrut(6));
         aksiGambar.setAlignmentX(Component.CENTER_ALIGNMENT);
         form.add(aksiGambar);
-        tambahKolom(form, "Stok tahu walik (biji, seluruh menu)", txtStokBiji);
+        panelStokTahuWalik = new JPanel();
+        panelStokTahuWalik.setLayout(new BoxLayout(panelStokTahuWalik, BoxLayout.Y_AXIS));
+        panelStokTahuWalik.setOpaque(false);
+        panelStokTahuWalik.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Tema.GARIS, 1, true),
+                BorderFactory.createEmptyBorder(9, 10, 9, 10)));
+        panelStokTahuWalik.setAlignmentX(Component.CENTER_ALIGNMENT);
+        panelStokTahuWalik.setMaximumSize(new Dimension(300, 145));
+        JLabel judulStokBersama = new JLabel("Persediaan tahu walik bersama");
+        judulStokBersama.setFont(new Font("SansSerif", Font.BOLD, 12));
+        JLabel petunjukStokBersama = new JLabel("Total biji tersedia untuk semua varian.");
+        petunjukStokBersama.setFont(new Font("SansSerif", Font.PLAIN, 10));
+        petunjukStokBersama.setForeground(Tema.ABU);
+        txtStokBiji.setMaximumSize(new Dimension(280, 34));
+        txtStokBiji.setPreferredSize(new Dimension(280, 34));
+        panelStokTahuWalik.add(judulStokBersama);
+        panelStokTahuWalik.add(Box.createVerticalStrut(3));
+        panelStokTahuWalik.add(petunjukStokBersama);
+        panelStokTahuWalik.add(Box.createVerticalStrut(5));
+        panelStokTahuWalik.add(txtStokBiji);
         JButton btnSimpanStok = Tema.tombol("Simpan Stok Tahu Walik", Tema.HIJAU);
         btnSimpanStok.addActionListener(e -> simpanStokBiji());
-        btnSimpanStok.setAlignmentX(Component.CENTER_ALIGNMENT);
-        btnSimpanStok.setMaximumSize(new Dimension(300, 36));
-        form.add(Box.createVerticalStrut(5));
-        form.add(btnSimpanStok);
+        btnSimpanStok.setAlignmentX(Component.LEFT_ALIGNMENT);
+        btnSimpanStok.setMaximumSize(new Dimension(280, 32));
+        panelStokTahuWalik.add(Box.createVerticalStrut(5));
+        panelStokTahuWalik.add(btnSimpanStok);
         tambahKolom(form, "Nama menu", txtNamaMenu);
         tambahKolom(form, "Harga", txtHarga);
-        tambahKolom(form, "Jenis stok menu", cmbJenisStok);
-        tambahKolom(form, "Stok menu (porsi siap jual)", txtStokMenu);
-        tambahKolom(form, "Isi tahu walik per porsi (biji)", txtIsiPerPorsi);
+        tambahKolom(form, "Jenis menu", cmbJenisStok);
+        form.add(Box.createVerticalStrut(8));
+        form.add(panelStokTahuWalik);
+        barisStokMenu = tambahKolom(form, "Stok menu lain (porsi)", txtStokMenu);
+        barisIsiPerPorsi = tambahKolom(form, "Isi tahu walik per porsi (biji)", txtIsiPerPorsi);
         cmbJenisStok.addActionListener(e -> sesuaikanFormJenisStok());
         tambahKolom(form, "Kategori", cmbKat);
         tambahKolom(form, "Status", cmbStatus);
@@ -361,7 +387,7 @@ public class SettingPanel extends JPanel {
         return p;
     }
 
-    private void tambahKolom(JPanel panel, String judul, JComponent isi) {
+    private JPanel tambahKolom(JPanel panel, String judul, JComponent isi) {
         JLabel label = new JLabel(judul);
         label.setAlignmentX(Component.CENTER_ALIGNMENT);
         label.setHorizontalAlignment(SwingConstants.LEFT);
@@ -369,16 +395,23 @@ public class SettingPanel extends JPanel {
         int tinggi = isi == lblGambar ? 140 : isi instanceof JScrollPane ? 84 : 36;
         isi.setPreferredSize(new Dimension(300, tinggi));
         isi.setMaximumSize(new Dimension(300, tinggi));
-        panel.add(Box.createVerticalStrut(10));
+        JPanel kolom = new JPanel();
+        kolom.setLayout(new BoxLayout(kolom, BoxLayout.Y_AXIS));
+        kolom.setOpaque(false);
+        kolom.setMaximumSize(new Dimension(300, tinggi + 35));
+        kolom.setAlignmentX(Component.CENTER_ALIGNMENT);
+        kolom.add(Box.createVerticalStrut(10));
         // label dibungkus agar rata kiri sejajar dengan kolom 300px
         JPanel baris = new JPanel(new BorderLayout());
         baris.setOpaque(false);
         baris.setMaximumSize(new Dimension(300, 20));
         baris.setAlignmentX(Component.CENTER_ALIGNMENT);
         baris.add(label, BorderLayout.WEST);
-        panel.add(baris);
-        panel.add(Box.createVerticalStrut(5));
-        panel.add(isi);
+        kolom.add(baris);
+        kolom.add(Box.createVerticalStrut(5));
+        kolom.add(isi);
+        panel.add(kolom);
+        return kolom;
     }
 
     private void gayaTombolRingan(JButton tombol) {
@@ -491,6 +524,7 @@ public class SettingPanel extends JPanel {
         String desk = txtDesk.getText().trim();
         final boolean baru = idMenu == 0;
         final int idLama = idMenu;
+        final int jenisSebelumSimpan = cmbJenisStok.getSelectedIndex();
         String pathLama = pathGambarTerpilih;
         String pathSimpan = pathGambarTerpilih;
         boolean assetBaru = false;
@@ -551,6 +585,7 @@ public class SettingPanel extends JPanel {
             pathGambarTerpilih = pathSimpan;
             if (pathLama != null && !pathLama.equals(pathSimpan)) GambarMenu.hapusAsset(pathLama);
             muatMenu();
+            if (baru) cmbJenisStok.setSelectedIndex(jenisSebelumSimpan);
             if (!baru) pilihBaris(idLama);
             JOptionPane.showMessageDialog(this, baru ? "Menu baru ditambahkan" : "Perubahan menu tersimpan");
         } catch (SQLException | IOException e) {
@@ -573,6 +608,13 @@ public class SettingPanel extends JPanel {
         boolean tahuWalik = cmbJenisStok.getSelectedIndex() == 1;
         txtStokMenu.setEnabled(!tahuWalik);
         txtIsiPerPorsi.setEnabled(tahuWalik);
+        if (barisStokMenu != null) barisStokMenu.setVisible(!tahuWalik);
+        if (barisIsiPerPorsi != null) barisIsiPerPorsi.setVisible(tahuWalik);
+        if (panelStokTahuWalik != null) panelStokTahuWalik.setVisible(tahuWalik);
+        if (formMenuPanel != null) {
+            formMenuPanel.revalidate();
+            formMenuPanel.repaint();
+        }
     }
 
     private void simpanStokBiji() {
@@ -594,7 +636,9 @@ public class SettingPanel extends JPanel {
             JOptionPane.showMessageDialog(this, "Gagal menyimpan stok: " + e.getMessage());
             return;
         }
+        int jenisSebelumSimpan = cmbJenisStok.getSelectedIndex();
         muatMenu();
+        cmbJenisStok.setSelectedIndex(jenisSebelumSimpan);
         JOptionPane.showMessageDialog(this, "Stok persediaan tersimpan: " + jumlah + " biji.");
     }
 
