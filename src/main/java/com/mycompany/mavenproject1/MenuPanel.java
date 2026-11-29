@@ -21,7 +21,7 @@ import java.util.Set;
 
 /**
  * Halaman Menu: HANYA tampilan katalog (kartu bergambar, cari, filter kategori).
- * Tambah/ubah/hapus menu dan stok tahu walik ada di Setting > Kelola Menu.
+ * Tambah/ubah/hapus menu dan stok tahu walik ada di Kelola Menu.
  */
 public class MenuPanel extends JPanel {
 
@@ -146,7 +146,7 @@ public class MenuPanel extends JPanel {
                         it.status = rs.getString(5);
                         it.deskripsi = rs.getString(6);
                         it.stok = rs.getInt(7);
-                        it.gambar = mini(rs.getBytes(8));
+                        it.gambar = mini(GambarMenu.bacaAsset(rs.getString(8)));
                         hasil.add(it);
                     }
                 }

@@ -60,6 +60,7 @@ public class SettingPanel extends JPanel {
     JComboBox<Kat> cmbKat = new JComboBox<>();
     JLabel lblGambar = new JLabel("Belum ada gambar", SwingConstants.CENTER);
     byte[] gambarTerpilih;
+    String pathGambarTerpilih;
     JLabel lblLogo = new JLabel("", SwingConstants.CENTER);
     byte[] logoBaru; // logo yang dipilih tapi belum disimpan
     int idMenu = 0;
@@ -490,58 +491,70 @@ public class SettingPanel extends JPanel {
         String desk = txtDesk.getText().trim();
         final boolean baru = idMenu == 0;
         final int idLama = idMenu;
+        String pathLama = pathGambarTerpilih;
+        String pathSimpan = pathGambarTerpilih;
+        boolean assetBaru = false;
 
-        try (Connection c = Koneksi.get()) {
-            c.setAutoCommit(false);
-            try {
-                if (baru) {
-                    int idBaru;
-                    try (PreparedStatement ps = c.prepareStatement(
-                            "INSERT INTO menu (id_kategori, nama_menu, harga, deskripsi, status, gambar, stok, jenis_stok, isi_per_porsi) VALUES (?,?,?,?,?,?, ?,?,?)",
-                            Statement.RETURN_GENERATED_KEYS)) {
-                        if (kat == null) ps.setNull(1, Types.INTEGER); else ps.setInt(1, kat.id);
-                        ps.setString(2, nama);
-                        ps.setDouble(3, harga);
-                        ps.setString(4, desk.isEmpty() ? null : desk);
-                        ps.setString(5, (String) cmbStatus.getSelectedItem());
-                        setBlob(ps, 6, gambarTerpilih);
-                        ps.setInt(7, "PORSI".equals(jenisStok) ? stokMenu : 0);
-                        ps.setString(8, jenisStok);
-                        ps.setInt(9, isiPerPorsi);
-                        ps.executeUpdate();
-                        try (ResultSet k = ps.getGeneratedKeys()) { k.next(); idBaru = k.getInt(1); }
-                    }
-                    // menu baru otomatis boleh pakai semua rasa
-                    try (PreparedStatement ps = c.prepareStatement(
-                            "INSERT INTO menu_varian (id_menu, id_rasa) SELECT ?, id_rasa FROM varian_rasa")) {
-                        ps.setInt(1, idBaru);
-                        ps.executeUpdate();
-                    }
-                } else {
-                    try (PreparedStatement ps = c.prepareStatement(
-                            "UPDATE menu SET id_kategori=?, nama_menu=?, harga=?, deskripsi=?, status=?, gambar=?, stok=?, jenis_stok=?, isi_per_porsi=? WHERE id_menu=?")) {
-                        if (kat == null) ps.setNull(1, Types.INTEGER); else ps.setInt(1, kat.id);
-                        ps.setString(2, nama);
-                        ps.setDouble(3, harga);
-                        ps.setString(4, desk.isEmpty() ? null : desk);
-                        ps.setString(5, (String) cmbStatus.getSelectedItem());
-                        setBlob(ps, 6, gambarTerpilih);
-                        ps.setInt(7, "PORSI".equals(jenisStok) ? stokMenu : 0);
-                        ps.setString(8, jenisStok);
-                        ps.setInt(9, isiPerPorsi);
-                        ps.setInt(10, idLama);
-                        ps.executeUpdate();
-                    }
-                }
-                c.commit();
-            } catch (SQLException e) {
-                c.rollback();
-                throw e;
+        try {
+            if (gambarTerpilih != null && pathSimpan == null) {
+                pathSimpan = GambarMenu.simpanAsset(gambarTerpilih);
+                assetBaru = true;
             }
+            try (Connection c = Koneksi.get()) {
+                c.setAutoCommit(false);
+                try {
+                    if (baru) {
+                        int idBaru;
+                        try (PreparedStatement ps = c.prepareStatement(
+                                "INSERT INTO menu (id_kategori, nama_menu, harga, deskripsi, status, gambar, stok, jenis_stok, isi_per_porsi) VALUES (?,?,?,?,?,?, ?,?,?)",
+                                Statement.RETURN_GENERATED_KEYS)) {
+                            if (kat == null) ps.setNull(1, Types.INTEGER); else ps.setInt(1, kat.id);
+                            ps.setString(2, nama);
+                            ps.setDouble(3, harga);
+                            ps.setString(4, desk.isEmpty() ? null : desk);
+                            ps.setString(5, (String) cmbStatus.getSelectedItem());
+                            ps.setString(6, pathSimpan);
+                            ps.setInt(7, "PORSI".equals(jenisStok) ? stokMenu : 0);
+                            ps.setString(8, jenisStok);
+                            ps.setInt(9, isiPerPorsi);
+                            ps.executeUpdate();
+                            try (ResultSet k = ps.getGeneratedKeys()) { k.next(); idBaru = k.getInt(1); }
+                        }
+                        // menu baru otomatis boleh pakai semua rasa
+                        try (PreparedStatement ps = c.prepareStatement(
+                                "INSERT INTO menu_varian (id_menu, id_rasa) SELECT ?, id_rasa FROM varian_rasa")) {
+                            ps.setInt(1, idBaru);
+                            ps.executeUpdate();
+                        }
+                    } else {
+                        try (PreparedStatement ps = c.prepareStatement(
+                                "UPDATE menu SET id_kategori=?, nama_menu=?, harga=?, deskripsi=?, status=?, gambar=?, stok=?, jenis_stok=?, isi_per_porsi=? WHERE id_menu=?")) {
+                            if (kat == null) ps.setNull(1, Types.INTEGER); else ps.setInt(1, kat.id);
+                            ps.setString(2, nama);
+                            ps.setDouble(3, harga);
+                            ps.setString(4, desk.isEmpty() ? null : desk);
+                            ps.setString(5, (String) cmbStatus.getSelectedItem());
+                            ps.setString(6, pathSimpan);
+                            ps.setInt(7, "PORSI".equals(jenisStok) ? stokMenu : 0);
+                            ps.setString(8, jenisStok);
+                            ps.setInt(9, isiPerPorsi);
+                            ps.setInt(10, idLama);
+                            ps.executeUpdate();
+                        }
+                    }
+                    c.commit();
+                } catch (SQLException e) {
+                    c.rollback();
+                    throw e;
+                }
+            }
+            pathGambarTerpilih = pathSimpan;
+            if (pathLama != null && !pathLama.equals(pathSimpan)) GambarMenu.hapusAsset(pathLama);
             muatMenu();
             if (!baru) pilihBaris(idLama);
             JOptionPane.showMessageDialog(this, baru ? "Menu baru ditambahkan" : "Perubahan menu tersimpan");
-        } catch (SQLException e) {
+        } catch (SQLException | IOException e) {
+            if (assetBaru) GambarMenu.hapusAsset(pathSimpan);
             JOptionPane.showMessageDialog(this, "Gagal menyimpan: " + e.getMessage());
         }
     }
@@ -650,10 +663,10 @@ public class SettingPanel extends JPanel {
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) { setGambar(null); return; }
-                byte[] bytes = rs.getBytes(1);
-                if (bytes == null) { setGambar(null); return; }
-                BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes));
-                setGambar(image == null ? bytes : GambarMenu.keWebp(image));
+                String path = rs.getString(1);
+                byte[] bytes = GambarMenu.bacaAsset(path);
+                setGambar(bytes);
+                pathGambarTerpilih = path;
             }
         } catch (SQLException | IOException ex) {
             JOptionPane.showMessageDialog(this, "Gagal memuat gambar: " + ex.getMessage());
@@ -662,6 +675,7 @@ public class SettingPanel extends JPanel {
 
     private void setGambar(byte[] bytes) {
         gambarTerpilih = bytes;
+        pathGambarTerpilih = null;
         if (bytes == null || bytes.length == 0) {
             lblGambar.setIcon(null);
             lblGambar.setText("Belum ada gambar");
@@ -680,10 +694,6 @@ public class SettingPanel extends JPanel {
             lblGambar.setIcon(null);
             lblGambar.setText("Gambar tidak valid");
         }
-    }
-
-    private static void setBlob(PreparedStatement ps, int index, byte[] bytes) throws SQLException {
-        if (bytes == null) ps.setNull(index, Types.BLOB); else ps.setBytes(index, bytes);
     }
 
     // =====================================================

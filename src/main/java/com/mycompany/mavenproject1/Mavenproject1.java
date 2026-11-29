@@ -30,6 +30,14 @@ public class Mavenproject1 {
         UIManager.put("ScrollPane.border", javax.swing.BorderFactory.createEmptyBorder());
 
         Db.siapkanSkema();
+        try {
+            GambarMenu.migrasikanDatabase();
+        } catch (java.sql.SQLException | java.io.IOException e) {
+            javax.swing.JOptionPane.showMessageDialog(null,
+                    "Gagal menyiapkan gambar menu di folder assets: " + e.getMessage(),
+                    "Persiapan gambar menu", javax.swing.JOptionPane.ERROR_MESSAGE);
+            return;
+        }
 
         // 3. Buka halaman Login Frame sebagai tampilan pertama
         SwingUtilities.invokeLater(() -> new LoginFrame().setVisible(true));

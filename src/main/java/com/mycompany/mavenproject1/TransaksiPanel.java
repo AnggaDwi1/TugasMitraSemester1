@@ -381,10 +381,10 @@ public class TransaksiPanel extends JPanel {
             if (idKategoriAktif > 0) ps.setInt(i++, idKategoriAktif);
             if (!cari.isEmpty()) ps.setString(i++, "%" + cari + "%");
             try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) gridMenu.add(kartuMenu(rs.getInt(1), rs.getString(2), rs.getDouble(3), rs.getBytes(4),
+                while (rs.next()) gridMenu.add(kartuMenu(rs.getInt(1), rs.getString(2), rs.getDouble(3), GambarMenu.bacaAsset(rs.getString(4)),
                         rs.getInt(5), rs.getInt(6), "TAHU_WALIK".equalsIgnoreCase(rs.getString(7))));
             }
-        } catch (SQLException e) {
+        } catch (SQLException | IOException e) {
             Db.error(e);
         }
         if (gridMenu.getComponentCount() == 0) {
