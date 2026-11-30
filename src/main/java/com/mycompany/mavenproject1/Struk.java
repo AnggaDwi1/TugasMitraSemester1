@@ -49,8 +49,8 @@ public class Struk {
             try {
                 Font font = getFont();
                 int tinggiBaris = g2.getFontMetrics(font).getHeight();
-                float tengahY = getInsets().top + tinggiBaris * (barisTotal + 1.5f);
-                gambarCapLunas(g2, getWidth() * 0.54f, tengahY, font.getSize2D() * 1.05f, Color.BLACK);
+                float tengahY = getInsets().top + tinggiBaris * (barisTotal + 0.5f);
+                gambarCapLunas(g2, getWidth() * 0.25f, tengahY, font.getSize2D() * 1.05f, Color.BLACK);
             } finally {
                 g2.dispose();
             }
@@ -293,8 +293,8 @@ public class Struk {
             if (tampilkanCap) {
                 for (int i = mulai; i < Math.min(baris.size(), mulai + perHalaman); i++) {
                     if (baris.get(i).startsWith("TOTAL")) {
-                        float tengahY = tinggiBaris * (i - mulai + 1.5f);
-                        gambarCapLunas(g2, (float) (lebar * 0.54), tengahY, ukuran * 1.05f, Color.BLACK);
+                        float tengahY = tinggiBaris * (i - mulai + 0.5f);
+                        gambarCapLunas(g2, (float) (lebar * 0.25), tengahY, ukuran * 1.05f, Color.BLACK);
                         break;
                     }
                 }
